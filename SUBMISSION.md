@@ -15,7 +15,7 @@ An evaluator supplies call transcripts as JSON Lines. The CLI validates each rec
 
 ## 3. User Interface Design
 
-The initial interface is a command-line batch audit with JSON input and output, suitable for automated pipelines. A dashboard is outside this prototype's scope.
+The primary interface is a command-line batch audit with JSON input and output, suitable for automated pipelines. A small Streamlit demo runs the same deterministic rules in a browser.
 
 ## 4. System Architecture & Technical Approach
 
