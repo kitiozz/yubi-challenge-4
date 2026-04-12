@@ -52,5 +52,54 @@ class AIReviewTests(unittest.TestCase):
                 review_transcript("Agent: Hello", "call-1")
 
 
+    def test_raw_rest_response_shape_is_parsed(self):
+        # The raw HTTP body has no SDK-only `output_text` shortcut; the text sits in output[].content[].
+        findings_json = json.dumps({"findings": [{
+            "rule_id": "CONTEXT_RISK", "severity": "low", "message": "Needs a look", "evidence": "Agent: hurry up"
+        }]})
+        response = {"id": "resp_1", "output": [
+            {"type": "reasoning", "summary": []},
+            {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": findings_json, "annotations": []}]},
+        ]}
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "unit-test-key"}), patch("urllib.request.urlopen", return_value=FakeResponse(response)):
+            findings = review_transcript("Agent: hurry up", "call-2")
+
+        self.assertEqual(["CONTEXT_RISK"], [item.rule_id for item in findings])
+
+    def test_response_without_any_text_fails_closed(self):
+        for response in ({"output": []}, {"output": [{"type": "message", "content": []}]}, {}, {"output": "oops"}):
+            with self.subTest(response=response):
+                with patch.dict(os.environ, {"OPENAI_API_KEY": "unit-test-key"}), patch("urllib.request.urlopen", return_value=FakeResponse(response)):
+                    with self.assertRaises(AIReviewError):
+                        review_transcript("Agent: Hello", "call-1")
+
+    def test_base_url_gets_the_responses_path(self):
+        cases = (
+            ("https://example.test/v1", "https://example.test/v1/responses"),
+            ("https://example.test/v1/", "https://example.test/v1/responses"),
+            ("https://example.test/v1/responses", "https://example.test/v1/responses"),
+        )
+        for base, expected in cases:
+            with self.subTest(base=base):
+                environment = {"OPENAI_API_KEY": "unit-test-key", "OPENAI_BASE_URL": base}
+                response = FakeResponse({"output_text": '{"findings": []}'})
+                with patch.dict(os.environ, environment), patch("urllib.request.urlopen", return_value=response) as mocked:
+                    review_transcript("Agent: Hello", "call-1")
+                self.assertEqual(expected, mocked.call_args.args[0].full_url)
+
+    def test_identifiers_quoted_by_the_model_are_redacted(self):
+        response = {"output_text": json.dumps({"findings": [{
+            "rule_id": "PII", "severity": "high",
+            "message": "Agent read back card 4111 1111 1111 1111",
+            "evidence": "Agent: SSN 123-45-6789 and card 4111 1111 1111 1111",
+        }]})}
+        with patch.dict(os.environ, {"OPENAI_API_KEY": "unit-test-key"}), patch("urllib.request.urlopen", return_value=FakeResponse(response)):
+            finding = review_transcript("Agent: hello", "call-3")[0]
+
+        for text in (finding.message, finding.evidence):
+            self.assertNotIn("4111", text)
+            self.assertNotIn("123-45-6789", text)
+
+
 if __name__ == "__main__":
     unittest.main()
