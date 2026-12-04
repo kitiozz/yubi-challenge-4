@@ -30,7 +30,7 @@ python -m streamlit run streamlit_app.py
 
 The demo lets you check one transcript, load the synthetic examples, or audit a JSONL batch and download the report. Deterministic rules decide the findings and severity. For any flagged call, you can optionally click **Explain these findings with AI**. This sends only the redacted finding details to the configured provider—not the transcript—and the explanation cannot change the audit result. Generated explanations are included in the downloaded report.
 
-To enable explanations on Streamlit Community Cloud, open **Manage app → Settings → Secrets** and add `OPENAI_API_KEY = "your-key"`. Locally, set the `OPENAI_API_KEY` environment variable. Keep the key out of GitHub and note that each explanation makes a provider request that may incur API charges. Without a key, the deterministic audit still works normally.
+To enable explanations on Streamlit Community Cloud, open **Manage app → Settings → Secrets** and add `GEMINI_API_KEY = "your-key"` from [Google AI Studio](https://aistudio.google.com/apikey). The app uses Gemini first if both provider keys are present. Locally, set `GEMINI_API_KEY` as an environment variable. The Gemini API has a limited free tier and rate limits; free-tier content may be used by Google to improve its products, so keep using synthetic examples. Alternatively, set `OPENAI_API_KEY` to use OpenAI, which may require separate API billing. Keep all keys out of GitHub. Without a provider key, the deterministic audit still works normally.
 
 To publish it with Streamlit Community Cloud, push the repo to GitHub, connect your GitHub account at [share.streamlit.io](https://share.streamlit.io), then create an app using branch `main` and entrypoint `streamlit_app.py`. Community Cloud reads the app from the repository and redeploys when the source is updated.
 
@@ -54,7 +54,7 @@ JSONL -> validate input -> run safety rules -> optional AI review -> check invar
 
 The rules look for requests for authentication secrets, unqualified guaranteed-return claims, failure to honor a stop or contact opt-out request, and an agent sharing a full sensitive identifier (a Social Security number, a card number that passes the Luhn checksum, or a number written right after a label such as "card number"). Identifier values are redacted from all report evidence, including AI-provided evidence, but an unlabeled 9-digit number is not treated as an identifier. The AI pass can add structured findings about contextual concerns. Rules always run, even if AI review is disabled or unavailable.
 
-The report gives a human reviewer evidence to investigate. It is not an automated legal or compliance decision. AI explanations describe existing findings for convenience; they do not add, remove, or change findings.
+The report gives a human reviewer evidence to investigate. It is not an automated legal or compliance decision. AI explanations describe existing findings for convenience; they do not add, remove, or change findings. Explanations are sent only after a reviewer clicks the button and contain redacted finding details, not the transcript.
 
 ## Run the tests
 

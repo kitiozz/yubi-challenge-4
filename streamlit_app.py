@@ -45,15 +45,26 @@ def parse_jsonl(content: str) -> tuple[list[Any], list[str]]:
     return records, errors
 
 
-def _openai_api_key() -> str | None:
-    key = os.environ.get("OPENAI_API_KEY", "").strip()
-    if key:
-        return key
+def _setting(name: str) -> str | None:
+    value = os.environ.get(name, "").strip()
+    if value:
+        return value
     try:
-        secret = st.secrets.get("OPENAI_API_KEY", "")
+        secret = st.secrets.get(name, "")
     except Exception:
         secret = ""
     return str(secret).strip() or None
+
+
+def _ai_credentials() -> tuple[str | None, str | None]:
+    # Prefer Gemini when both are configured, so adding a free-tier key takes effect.
+    gemini_key = _setting("GEMINI_API_KEY")
+    if gemini_key:
+        return "gemini", gemini_key
+    openai_key = _setting("OPENAI_API_KEY")
+    if openai_key:
+        return "openai", openai_key
+    return None, None
 
 
 def show_report(report: dict[str, Any], *, report_slot: str) -> None:
@@ -89,17 +100,17 @@ def show_report(report: dict[str, Any], *, report_slot: str) -> None:
                     "Explain these findings with AI",
                     key=f"explain-{report_slot}-{result['call_id']}",
                 ):
-                    api_key = _openai_api_key()
-                    if not api_key:
+                    provider, api_key = _ai_credentials()
+                    if not provider or not api_key:
                         st.warning(
-                            "AI explanations need OPENAI_API_KEY. Add it to your environment "
+                            "AI explanations need GEMINI_API_KEY or OPENAI_API_KEY. Add one to your environment "
                             "or Streamlit app secrets, then try again."
                         )
                     else:
                         with st.spinner("Generating an explanation from the redacted findings…"):
                             try:
                                 explanations[result["call_id"]] = explain_findings(
-                                    result["findings"], api_key=api_key
+                                    result["findings"], api_key=api_key, provider=provider
                                 )
                                 st.info(f"AI explanation: {explanations[result['call_id']]}")
                             except AIReviewError as exc:
@@ -142,10 +153,23 @@ with st.sidebar:
         "Safety findings come from deterministic rules. You can optionally ask an AI model "
         "to explain a flagged call; it cannot change findings or severity."
     )
-    st.caption(
-        "AI explanations are sent only when you click the button. The model receives redacted "
-        "findings, not the full transcript. Configure OPENAI_API_KEY to enable them."
-    )
+    ai_provider, _ = _ai_credentials()
+    if ai_provider == "gemini":
+        st.caption(
+            "AI explanations use Gemini when you click the button. Only redacted findings—not "
+            "the transcript—are sent. Google may use free-tier content to improve its products; "
+            "use synthetic examples only."
+        )
+    elif ai_provider == "openai":
+        st.caption(
+            "AI explanations use OpenAI when you click the button. Only redacted findings—not "
+            "the transcript—are sent."
+        )
+    else:
+        st.caption(
+            "AI explanations are optional. Add GEMINI_API_KEY or OPENAI_API_KEY to environment "
+            "or Streamlit app secrets to enable them."
+        )
     st.info("Use the synthetic examples here. Don’t upload real customer calls or personal information.")
 
 samples = load_samples()

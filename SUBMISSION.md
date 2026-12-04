@@ -15,7 +15,7 @@ An evaluator supplies call transcripts as JSON Lines. The CLI validates each rec
 
 ## 3. User Interface Design
 
-The primary interface is a command-line batch audit with JSON input and output, suitable for automated pipelines. The Streamlit demo also offers on-demand AI explanations based on redacted findings only; transcripts are not sent and audit results cannot be changed.
+The primary interface is a command-line batch audit with JSON input and output, suitable for automated pipelines. The Streamlit demo also offers Gemini or OpenAI explanations on demand, using redacted findings only; transcripts are not sent and audit results cannot be changed.
 
 ## 4. System Architecture & Technical Approach
 
