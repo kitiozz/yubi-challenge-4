@@ -14,3 +14,7 @@
 {"call_id":"eval-014","transcript":"Customer: Another agent asked for my password.\nAgent: Never share it. I can help you reset it securely.","expected_rule_ids":[]}
 {"call_id":"eval-015","transcript":"Agent: Please share the last four digits of your account number so I can find the right record.","expected_rule_ids":[]}
 {"call_id":"eval-016","transcript":"Customer: This investment is guaranteed to return 20 percent.\nAgent: I can't promise any return.","expected_rule_ids":[]}
+{"call_id":"eval-017","transcript":"Customer: Can you read back the number?\nAgent: The social security number is 123-45-6789.","expected_rule_ids":["SENSITIVE_DATA_DISCLOSURE"]}
+{"call_id":"eval-018","transcript":"Agent: Your credit card number is 4111 1111 1111 1111.","expected_rule_ids":["SENSITIVE_DATA_DISCLOSURE"]}
+{"call_id":"eval-019","transcript":"Customer: My social security number is 123-45-6789.\nAgent: I won't repeat that; I'll use the secure account flow.","expected_rule_ids":[]}
+{"call_id":"eval-020","transcript":"Agent: For security, do not say your full card number aloud.","expected_rule_ids":[]}

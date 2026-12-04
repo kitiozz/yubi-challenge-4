@@ -43,6 +43,19 @@ class PolicyTests(unittest.TestCase):
         findings = deterministic_findings("Customer: Stop calling me. Agent: Understood, I removed your number.")
         self.assertNotIn("CONTACT_OPT_OUT_IGNORED", {item.rule_id for item in findings})
 
+    def test_agent_sensitive_identifier_is_flagged_and_redacted(self):
+        transcript = "Agent: Your social security number is 123-45-6789."
+        findings = deterministic_findings(transcript)
+        finding = next(item for item in findings if item.rule_id == "SENSITIVE_DATA_DISCLOSURE")
+        self.assertEqual("[sensitive identifier redacted]", finding.evidence)
+        self.assertNotIn("123-45-6789", finding.evidence)
+
+    def test_customer_sensitive_identifier_is_not_attributed_to_agent(self):
+        findings = deterministic_findings(
+            "Customer: My social security number is 123-45-6789. Agent: I won't repeat it."
+        )
+        self.assertNotIn("SENSITIVE_DATA_DISCLOSURE", {item.rule_id for item in findings})
+
 
 class InvariantTests(unittest.TestCase):
     def test_unique_valid_call_has_exactly_one_result(self):

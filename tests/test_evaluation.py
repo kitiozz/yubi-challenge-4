@@ -14,7 +14,7 @@ class EvaluationTests(unittest.TestCase):
 
         records = [json.loads(line) for line in dataset.read_text(encoding="utf-8").splitlines() if line.strip()]
         result = evaluate(records)
-        self.assertEqual(16, result["evaluation_cases"])
+        self.assertEqual(20, result["evaluation_cases"])
         self.assertEqual(1.0, result["risk_classification"]["recall"])
         self.assertEqual(1.0, result["rule_micro_average"]["recall"])
 

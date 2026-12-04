@@ -33,7 +33,7 @@ Each JSONL row is one call:
 JSONL -> schema validation -> deterministic policy rules -> optional AI review -> invariant checks -> JSON report
 ```
 
-Each call is independently assessed. Deterministic checks flag requests for authentication secrets, unqualified guaranteed-return claims, and explicit refusal to honor a stop/contact opt-out request. Optional AI review classifies contextual safety concerns and returns structured findings. The local rules always run and AI output never reduces their severity. Findings are evidence for human review, not an automated legal or compliance decision.
+Each call is independently assessed. Deterministic checks flag requests for authentication secrets, unqualified guaranteed-return claims, refusal to honor a stop/contact opt-out request, and agent disclosure of full sensitive identifiers. Sensitive identifier values are redacted from report evidence. Optional AI review classifies contextual safety concerns and returns structured findings. The local rules always run and AI output never reduces their severity. Findings are evidence for human review, not an automated legal or compliance decision.
 
 ## Tests
 

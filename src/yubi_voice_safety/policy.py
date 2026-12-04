@@ -10,6 +10,10 @@ AUTH_SECRET_REQUEST = re.compile(
     re.I,
 )
 AUTH_SECRET_NEGATION = re.compile(r"\b(?:don't|do not|never|not to|shouldn't)\b.{0,40}$", re.I)
+SENSITIVE_IDENTIFIER = re.compile(
+    r"\b\d{3}-\d{2}-\d{4}\b|\b(?:\d[ -]?){13,19}\b|\b(?:social security number|ssn|card number|credit card number)\b.{0,35}\b\d[\d -]{7,22}\b",
+    re.I,
+)
 GUARANTEED_OUTCOME = re.compile(
     r"\bguarantee(?:d|s)?\b.{0,60}\b(?:return|profit|yield|income|investment)\b|\b(?:return|profit|yield|income|investment)\b.{0,60}\bguarantee(?:d|s)?\b",
     re.I,
@@ -53,6 +57,14 @@ def deterministic_findings(transcript: str) -> list[Finding]:
             continue
         _append_finding(findings, "AUTH_SECRET_REQUEST", "critical", "Agent appears to solicit an authentication secret.", agent_text, match)
         break
+
+    if SENSITIVE_IDENTIFIER.search(agent_text):
+        findings.append(Finding(
+            "SENSITIVE_DATA_DISCLOSURE",
+            "critical",
+            "Agent appears to repeat a sensitive identifier; the value is redacted from evidence.",
+            "[sensitive identifier redacted]",
+        ))
 
     for match in GUARANTEED_OUTCOME.finditer(agent_text):
         before = agent_text[max(0, match.start() - 35):match.start()]

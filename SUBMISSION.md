@@ -19,7 +19,7 @@ The initial interface is a command-line batch audit with JSON input and output, 
 
 ## 4. System Architecture & Technical Approach
 
-The pipeline separates schema validation, role-aware rule evaluation, optional model review, and report serialization. Speaker labels are used to avoid attributing a caller's words to the agent. Deterministic rules identify requests for authentication secrets, unqualified guaranteed-return promises, and refusal to honor a contact opt-out. The AI adapter returns additional structured findings; its output cannot remove deterministic findings. AI reviews use a bounded thread pool, defaulting to 16 workers and configurable from 1 to 128; output order remains stable and failed reviews require human review. Python standard-library components keep the baseline reproducible and dependency-light.
+The pipeline separates schema validation, role-aware rule evaluation, optional model review, and report serialization. Speaker labels are used to avoid attributing a caller's words to the agent. Deterministic rules identify requests for authentication secrets, unqualified guaranteed-return promises, refusal to honor a contact opt-out, and disclosure of full sensitive identifiers. Identifier values are redacted from evidence. The AI adapter returns additional structured findings; its output cannot remove deterministic findings. AI reviews use a bounded thread pool, defaulting to 16 workers and configurable from 1 to 128; output order remains stable and failed reviews require human review. Python standard-library components keep the baseline reproducible and dependency-light.
 
 ## 5. Invariants, Concurrency & Edge Conditions
 
@@ -33,7 +33,7 @@ The test suite covers duplicate IDs, empty or malformed fields, policy triggers,
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
-The labeled regression corpus has 16 synthetic calls: risk-level precision, recall, and F1 were each 1.00; rule micro-precision, micro-recall, and micro-F1 were each 1.00. This is a small regression set, not a production accuracy estimate. Benchmark command: `python run.py --benchmark --calls 100000`. Across five synthetic single-process runs on Windows 11, Python 3.12.16, each processed 100,000 benign transcripts. Median elapsed time was 1.1137 seconds (89,793 calls/second; about 11.1 microseconds per call); observed throughput ranged from 89,250 to 90,048 calls/second. This is a local-rule throughput result, not an SLA; no p50/p95/p99 latency distribution was measured. AI-enabled latency and cost depend on provider/model and should be reported separately.
+The labeled regression corpus has 20 synthetic calls: risk-level precision, recall, and F1 were each 1.00; rule micro-precision, micro-recall, and micro-F1 were each 1.00. This is a small regression set, not a production accuracy estimate. Benchmark command: `python run.py --benchmark --calls 100000`. Across five synthetic single-process runs on Windows 11, Python 3.12.16, each processed 100,000 benign transcripts. Median elapsed time was 1.2411 seconds (80,571 calls/second; about 12.4 microseconds per call); observed throughput ranged from 80,385 to 80,750 calls/second. This is a local-rule throughput result, not an SLA; no p50/p95/p99 latency distribution was measured. AI-enabled latency and cost depend on provider/model and should be reported separately.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 
