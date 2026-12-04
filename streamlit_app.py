@@ -30,7 +30,9 @@ def load_samples() -> list[dict[str, Any]]:
 def parse_jsonl(content: str) -> tuple[list[Any], list[str]]:
     records: list[Any] = []
     errors: list[str] = []
-    for line_number, line in enumerate(content.splitlines(), start=1):
+    # Split on "\n" only (like the CLI): str.splitlines() also breaks on characters such as
+    # U+2028, which are legal inside a JSON string.
+    for line_number, line in enumerate(content.removeprefix("﻿").split("\n"), start=1):
         if not line.strip():
             continue
         try:
@@ -48,13 +50,16 @@ def show_report(report: dict[str, Any]) -> None:
     middle.metric("Need a closer look", summary["flagged_for_review"])
     right.metric("Malformed or duplicate", summary["malformed_or_duplicate"])
 
-    if summary["flagged_for_review"]:
-        st.warning("Some calls have findings or errors. Review the evidence below.")
+    if summary["audited"] == 0:
+        st.error("No calls could be audited, so nothing was checked. Fix the input problems below and try again.")
+    elif summary["flagged_for_review"] or summary["malformed_or_duplicate"]:
+        st.warning("Some calls have findings, or some rows could not be audited. Review the details below.")
     else:
         st.success("No rule-based concerns were found in these calls.")
 
+    status_icons = {"review_required": "⚠️", "error": "❌", "clear": "✓"}
     for result in report["results"]:
-        icon = "⚠️" if result["status"] == "review_required" else "✓"
+        icon = status_icons.get(result["status"], "❔")
         with st.expander(f"{icon} {result['call_id']} · {result['status']}"):
             if result["findings"]:
                 for finding in result["findings"]:
@@ -136,7 +141,7 @@ with tab_batch:
                 st.error("For this demo, uploads must be no larger than 1 MB.")
             else:
                 try:
-                    content = upload.getvalue().decode("utf-8")
+                    content = upload.getvalue().decode("utf-8-sig")
                 except UnicodeDecodeError:
                     st.error("This file must use UTF-8 text encoding.")
     else:

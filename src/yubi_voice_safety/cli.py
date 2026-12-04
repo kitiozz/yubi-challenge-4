@@ -8,10 +8,23 @@ from typing import Any
 from .auditor import audit_records
 
 
+UTF8_BOM = b"\xef\xbb\xbf"
+
+
 def read_jsonl(path: Path, errors: list[str]) -> Iterator[Any]:
-    with path.open("r", encoding="utf-8") as stream:
-        for line_number, line in enumerate(stream, start=1):
-            if not line.strip():
+    """Yield one parsed record per non-blank line. A line that is not valid UTF-8 or JSON is
+    reported in `errors` and yielded as None, so later rows are still audited."""
+    with path.open("rb") as stream:
+        for line_number, raw in enumerate(stream, start=1):
+            if line_number == 1 and raw.startswith(UTF8_BOM):
+                raw = raw[len(UTF8_BOM):]
+            if not raw.strip():
+                continue
+            try:
+                line = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                errors.append(f"line {line_number}: not valid UTF-8")
+                yield None
                 continue
             try:
                 yield json.loads(line)
@@ -37,8 +50,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Cannot read input: {exc}", file=sys.stderr)
         return 2
     report["input_errors"] = parse_errors
-    args.output.parent.mkdir(parents=True, exist_ok=True)
     try:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     except OSError as exc:
         print(f"Cannot write output: {exc}", file=sys.stderr)

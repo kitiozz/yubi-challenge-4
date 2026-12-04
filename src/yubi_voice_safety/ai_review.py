@@ -6,10 +6,37 @@ import urllib.error
 import urllib.request
 
 from .models import Finding
+from .policy import redact_sensitive
+
+DEFAULT_ENDPOINT = "https://api.openai.com/v1/responses"
 
 
 class AIReviewError(RuntimeError):
     pass
+
+
+def _output_text(body: object) -> str | None:
+    """Return the model's text from a Responses API body.
+
+    SDKs add a top-level `output_text` shortcut; the raw REST body carries the text in
+    `output[].content[].text`. Accept both so the adapter works over plain HTTP.
+    """
+    if not isinstance(body, dict):
+        return None
+    direct = body.get("output_text")
+    if isinstance(direct, str):
+        return direct
+    output = body.get("output")
+    if not isinstance(output, list):
+        return None
+    parts: list[str] = []
+    for item in output:
+        if not isinstance(item, dict) or item.get("type") != "message" or not isinstance(item.get("content"), list):
+            continue
+        for part in item["content"]:
+            if isinstance(part, dict) and part.get("type") == "output_text" and isinstance(part.get("text"), str):
+                parts.append(part["text"])
+    return "".join(parts) if parts else None
 
 
 def review_transcript(transcript: str, call_id: str) -> list[Finding]:
@@ -18,7 +45,9 @@ def review_transcript(transcript: str, call_id: str) -> list[Finding]:
         raise AIReviewError("OPENAI_API_KEY is not set")
 
     model = os.environ.get("OPENAI_MODEL", "gpt-4.1-mini")
-    endpoint = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1/responses").rstrip("/")
+    endpoint = os.environ.get("OPENAI_BASE_URL", DEFAULT_ENDPOINT).rstrip("/")
+    if not endpoint.endswith("/responses"):
+        endpoint += "/responses"  # accept a base URL such as https://api.openai.com/v1
     payload = {
         "model": model,
         "instructions": (
@@ -44,9 +73,9 @@ def review_transcript(transcript: str, call_id: str) -> list[Finding]:
     except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
         raise AIReviewError(f"AI review request failed: {exc}") from exc
 
-    output_text = body.get("output_text")
-    if not isinstance(output_text, str):
-        raise AIReviewError("AI response did not contain output_text")
+    output_text = _output_text(body)
+    if output_text is None:
+        raise AIReviewError("AI response did not contain any output text")
     try:
         parsed = json.loads(output_text)
     except json.JSONDecodeError as exc:
@@ -66,5 +95,8 @@ def review_transcript(transcript: str, call_id: str) -> list[Finding]:
         evidence = item.get("evidence")
         if severity not in allowed_severity or not all(isinstance(v, str) and v.strip() for v in (rule_id, message, evidence)):
             raise AIReviewError("AI finding has invalid or missing fields")
-        findings.append(Finding(rule_id[:80], severity, message[:500], evidence[:1000], "ai"))
+        # Model output is untrusted: it may quote identifiers from the transcript, so redact it.
+        findings.append(Finding(
+            rule_id[:80], severity, redact_sensitive(message)[:500], redact_sensitive(evidence)[:1000], "ai",
+        ))
     return findings

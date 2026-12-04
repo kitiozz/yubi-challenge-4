@@ -1,13 +1,15 @@
 import unittest
 import sys
+import threading
+import time
 from threading import Barrier
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from yubi_voice_safety.auditor import audit_records
+from yubi_voice_safety.auditor import _check_invariants, audit_records
 from yubi_voice_safety.ai_review import AIReviewError
-from yubi_voice_safety.models import Finding
+from yubi_voice_safety.models import AuditResult, Finding
 from yubi_voice_safety.policy import deterministic_findings
 
 
@@ -116,6 +118,55 @@ class InvariantTests(unittest.TestCase):
     def test_invalid_worker_count_is_rejected(self):
         with self.assertRaises(ValueError):
             audit_records([], use_ai=True, ai_workers=0)
+
+    def test_in_flight_ai_requests_never_exceed_the_worker_limit(self):
+        lock = threading.Lock()
+        state = {"now": 0, "peak": 0}
+
+        def reviewer(_transcript, _call_id):
+            with lock:
+                state["now"] += 1
+                state["peak"] = max(state["peak"], state["now"])
+            time.sleep(0.05)
+            with lock:
+                state["now"] -= 1
+            return []
+
+        rows = [{"call_id": f"c{i}", "transcript": "Hello"} for i in range(9)]
+        report = audit_records(rows, use_ai=True, ai_reviewer=reviewer, ai_workers=3)
+        self.assertLessEqual(state["peak"], 3)
+        self.assertGreater(state["peak"], 1)
+        self.assertEqual(9, report["summary"]["clear"])
+
+    def test_one_slow_ai_review_does_not_stall_the_others(self):
+        release = threading.Event()
+        finished: list[str] = []
+
+        def reviewer(_transcript, call_id):
+            if call_id == "slow":
+                if not release.wait(timeout=5):
+                    raise AIReviewError("stalled behind other requests")
+                return []
+            finished.append(call_id)
+            if len(finished) >= 3:
+                release.set()
+            return []
+
+        rows = [{"call_id": "slow", "transcript": "Hello"}] + [
+            {"call_id": f"fast{i}", "transcript": "Hello"} for i in range(4)
+        ]
+        report = audit_records(rows, use_ai=True, ai_reviewer=reviewer, ai_workers=2)
+        self.assertEqual([], report["results"][0]["errors"])
+        self.assertEqual(5, report["summary"]["clear"])
+
+    def test_inconsistent_report_raises_instead_of_relying_on_assert(self):
+        results = [AuditResult("a", "clear", errors=["boom"])]
+        report = {
+            "summary": {"rows_received": 1, "audited": 1, "flagged_for_review": 0, "malformed_or_duplicate": 0, "clear": 1},
+            "results": [{}],
+        }
+        with self.assertRaises(RuntimeError):
+            _check_invariants(report, results)
 
 
 if __name__ == "__main__":
