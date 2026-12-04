@@ -1,11 +1,11 @@
 # Yubi VoiceGuard
 
-Problem 4 submission scaffold: a reproducible audit pipeline for autonomous voice-agent calls. It combines deterministic, non-overridable safety checks with an optional AI review pass. The local sample run requires no API key or network access.
+Problem 4 prototype: a reproducible audit pipeline for autonomous voice-agent calls. It combines deterministic, non-overridable safety checks with an optional AI review pass. The local sample run requires no API key or network access.
 
 ## Requirements
 
-- Python 3.11 or newer
-- Dependencies are pinned in `requirements.txt` (the core implementation uses the standard library)
+- Python 3.12.16 (pinned in the Docker image)
+- No third-party runtime dependencies
 
 ## Run end to end
 
@@ -15,7 +15,7 @@ From this directory, run this single command:
 python run.py --input data/sample_calls.jsonl --output reports/sample_audit.json
 ```
 
-It reads JSON Lines input, audits each call, and writes a JSON report. Add `--ai` to enable the optional OpenAI-compatible review adapter; set `OPENAI_API_KEY` first. `OPENAI_MODEL` defaults to `gpt-4.1-mini` and can be changed for the evaluation environment. The AI pass adds findings; it cannot clear deterministic findings.
+It reads JSON Lines input, audits each call, and writes a JSON report. Add `--ai` to enable the optional OpenAI-compatible review adapter; set `OPENAI_API_KEY` first. `OPENAI_MODEL` defaults to `gpt-4.1-mini` and can be changed for the evaluation environment. The AI pass adds findings; it cannot clear deterministic findings. It uses a bounded pool of 16 concurrent requests by default; tune this with `--ai-workers` (1-128) to fit provider limits.
 
 ## Input format
 
@@ -41,11 +41,21 @@ Each call is independently assessed. Deterministic checks flag requests for auth
 python -m unittest discover -s tests -v
 ```
 
-The suite covers policy detection, input errors, duplicate IDs, fail-closed AI errors, and report invariants.
+The suite covers policy detection, speaker attribution, input errors, duplicate IDs, fail-closed AI errors, and report invariants.
+
+## Evaluate the deterministic rules
+
+Run the fixed, labeled regression corpus against deterministic rules with:
+
+```sh
+python run.py --evaluate
+```
+
+The report includes risk-level precision/recall/F1, per-rule scores, and exact rule-set accuracy. The cases are synthetic and intentionally small; treat these metrics as regression checks, not as a claim of production accuracy.
 
 ## Reproducibility and scale
 
-The core has no third-party runtime dependencies. The optional AI adapter uses Python's standard-library HTTP client. Pin the Python interpreter version in the evaluation container. The audit CLI streams input rows, retaining only result records needed for the final JSON report. Benchmark throughput on the target machine with:
+The core has no third-party runtime dependencies. The optional AI adapter uses Python's standard-library HTTP client. Pin the Python interpreter version in the evaluation container. The audit CLI streams input rows, retaining only result records needed for the final JSON report. AI requests are concurrent but bounded; deterministic findings are computed locally first and remain present if the provider fails. Benchmark throughput on the target machine with:
 
 ```sh
 python run.py --benchmark --calls 100000

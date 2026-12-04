@@ -25,11 +25,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--input", required=True, type=Path, help="Input JSON Lines file")
     parser.add_argument("--output", required=True, type=Path, help="Output JSON report")
     parser.add_argument("--ai", action="store_true", help="Enable optional AI review (requires OPENAI_API_KEY)")
+    parser.add_argument("--ai-workers", type=int, default=16, help="Maximum concurrent AI reviews (default: 16)")
     args = parser.parse_args(argv)
+    if not 1 <= args.ai_workers <= 128:
+        parser.error("--ai-workers must be between 1 and 128")
     parse_errors: list[str] = []
     try:
         records = read_jsonl(args.input, parse_errors)
-        report = audit_records(records, use_ai=args.ai)
+        report = audit_records(records, use_ai=args.ai, ai_workers=args.ai_workers)
     except OSError as exc:
         print(f"Cannot read input: {exc}", file=sys.stderr)
         return 2

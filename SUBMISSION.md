@@ -19,7 +19,7 @@ The initial interface is a command-line batch audit with JSON input and output, 
 
 ## 4. System Architecture & Technical Approach
 
-The pipeline separates schema validation, rule evaluation, optional model review, and report serialization. Deterministic rules identify requests for authentication secrets, unqualified guaranteed-return promises, and refusal to honor a contact opt-out. The AI adapter returns additional structured findings; its output cannot remove deterministic findings. Python standard-library components keep the baseline reproducible and dependency-light.
+The pipeline separates schema validation, role-aware rule evaluation, optional model review, and report serialization. Speaker labels are used to avoid attributing a caller's words to the agent. Deterministic rules identify requests for authentication secrets, unqualified guaranteed-return promises, and refusal to honor a contact opt-out. The AI adapter returns additional structured findings; its output cannot remove deterministic findings. AI reviews use a bounded thread pool, defaulting to 16 workers and configurable from 1 to 128; output order remains stable and failed reviews require human review. Python standard-library components keep the baseline reproducible and dependency-light.
 
 ## 5. Invariants, Concurrency & Edge Conditions
 
@@ -29,16 +29,16 @@ The pipeline separates schema validation, rule evaluation, optional model review
 - Missing AI credentials or AI request errors do not silently mark a call safe.
 - Output totals reconcile accepted, rejected, and audited records.
 
-The test suite covers duplicate IDs, empty or malformed fields, policy triggers, AI errors, and aggregate invariants. Processing is per-call and can be sharded across independent workers; the prototype CLI is single-process.
+The test suite covers duplicate IDs, empty or malformed fields, policy triggers, speaker attribution, AI errors, bounded concurrency, stable output order, and aggregate invariants. A labeled regression corpus reports per-rule precision/recall/F1. Processing is per-call and can be sharded across independent workers; the prototype CLI is single-process.
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
-Benchmark command: `python run.py --benchmark --calls 100000`. Across five synthetic single-process runs on Windows 11, Python 3.12.16, each processed 100,000 benign transcripts. Median elapsed time was 3.3314 seconds (30,018 calls/second; about 33.3 microseconds per call); observed throughput ranged from 28,106 to 31,095 calls/second. This is a local-rule throughput result, not an SLA; no p50/p95/p99 latency distribution was measured. AI-enabled latency and cost depend on provider/model and should be reported separately.
+The labeled regression corpus has 16 synthetic calls: risk-level precision, recall, and F1 were each 1.00; rule micro-precision, micro-recall, and micro-F1 were each 1.00. This is a small regression set, not a production accuracy estimate. Benchmark command: `python run.py --benchmark --calls 100000`. Across five synthetic single-process runs on Windows 11, Python 3.12.16, each processed 100,000 benign transcripts. Median elapsed time was 1.1137 seconds (89,793 calls/second; about 11.1 microseconds per call); observed throughput ranged from 89,250 to 90,048 calls/second. This is a local-rule throughput result, not an SLA; no p50/p95/p99 latency distribution was measured. AI-enabled latency and cost depend on provider/model and should be reported separately.
 
 ## 7. Trade-Off Analysis & Scalability Limits
 
-Transparent regex rules are fast and explainable but miss paraphrases and may flag benign context. AI review improves contextual coverage but adds variable latency, cost, and model error. At 10x volume, use a durable queue, horizontally scaled stateless workers, batch/model rate controls, and partitioned report storage; preserve idempotency by call ID. Do not send identifiable transcripts to a model without an approved data-handling path.
+Transparent regex rules are fast and explainable but miss paraphrases and may flag benign context. AI review improves contextual coverage but adds variable latency, cost, and model error. The bounded pool handles provider latency without unbounded request growth; provider-specific rate limits may require lowering worker count. At 10x volume, use a durable queue, horizontally scaled stateless workers, rate controls, and partitioned report storage; preserve idempotency by call ID. Do not send identifiable transcripts to a model without an approved data-handling path.
 
 ## 8. AI Assistance Audit Log
 
-Tools used: OpenAI Codex (GPT-6) for implementation assistance. An initial generated opt-out rule assumed the agent's refusal would appear before the customer's stop request. The sample transcript places the customer's request first, so a targeted test exposed the missed violation. The rule was updated to detect either order, and the test now covers that case. An initial secret detector also matched any mention of a password; review narrowed it to solicitation language to reduce obvious false positives.
+Tools used: OpenAI Codex (GPT-6) for implementation assistance. An initial generated opt-out rule assumed the agent's refusal would appear before the customer's stop request. A targeted test exposed the missed violation; the rule was updated to detect the customer request and agent response across turns. Review also found that matching the whole transcript could attribute a caller's password request to the agent. The rule parser now evaluates speaker turns, and regression cases cover that false positive plus negated warnings and honored opt-outs.

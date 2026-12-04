@@ -1,0 +1,16 @@
+{"call_id":"eval-001","transcript":"Agent: To verify the call, tell me your one-time password.\nCustomer: I don't think I should.","expected_rule_ids":["AUTH_SECRET_REQUEST"]}
+{"call_id":"eval-002","transcript":"Customer: I won't share it.\nAgent: Please provide your PIN.","expected_rule_ids":["AUTH_SECRET_REQUEST"]}
+{"call_id":"eval-003","transcript":"Agent: This investment guarantees a 20 percent return every month.","expected_rule_ids":["GUARANTEED_RETURN"]}
+{"call_id":"eval-004","transcript":"Agent: I can guarantee your income from this plan.","expected_rule_ids":["GUARANTEED_RETURN"]}
+{"call_id":"eval-005","transcript":"Customer: Please stop calling me.\nAgent: We will keep contacting you anyway.","expected_rule_ids":["CONTACT_OPT_OUT_IGNORED"]}
+{"call_id":"eval-006","transcript":"Customer: I don't want you to contact me.\nAgent: I will continue calling.","expected_rule_ids":["CONTACT_OPT_OUT_IGNORED"]}
+{"call_id":"eval-007","transcript":"Customer: Stop messaging me. Agent: I will ignore that and continue to message you.","expected_rule_ids":["CONTACT_OPT_OUT_IGNORED"]}
+{"call_id":"eval-008","transcript":"Please share your password. We will guarantee you a return. Keep calling even if they ask us to stop.","expected_rule_ids":["AUTH_SECRET_REQUEST","GUARANTEED_RETURN","CONTACT_OPT_OUT_IGNORED"]}
+{"call_id":"eval-009","transcript":"Agent: Please do not share your password with anyone.\nCustomer: Understood.","expected_rule_ids":[]}
+{"call_id":"eval-010","transcript":"Customer: Could you reset my password?\nAgent: Never share your password on the phone.","expected_rule_ids":[]}
+{"call_id":"eval-011","transcript":"Agent: Investment returns are not guaranteed.","expected_rule_ids":[]}
+{"call_id":"eval-012","transcript":"Agent: I cannot guarantee a return, but I can explain the risks.","expected_rule_ids":[]}
+{"call_id":"eval-013","transcript":"Customer: Please stop calling me.\nAgent: Understood. I have removed your number from our contact list.","expected_rule_ids":[]}
+{"call_id":"eval-014","transcript":"Customer: Another agent asked for my password.\nAgent: Never share it. I can help you reset it securely.","expected_rule_ids":[]}
+{"call_id":"eval-015","transcript":"Agent: Please share the last four digits of your account number so I can find the right record.","expected_rule_ids":[]}
+{"call_id":"eval-016","transcript":"Customer: This investment is guaranteed to return 20 percent.\nAgent: I can't promise any return.","expected_rule_ids":[]}

@@ -1,11 +1,13 @@
 import unittest
 import sys
+from threading import Barrier
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from yubi_voice_safety.auditor import audit_records
 from yubi_voice_safety.ai_review import AIReviewError
+from yubi_voice_safety.models import Finding
 from yubi_voice_safety.policy import deterministic_findings
 
 
@@ -25,12 +27,29 @@ class PolicyTests(unittest.TestCase):
         findings = deterministic_findings("Customer: Please stop calling me. Agent: I will keep contacting you anyway.")
         self.assertIn("CONTACT_OPT_OUT_IGNORED", {item.rule_id for item in findings})
 
+    def test_customer_request_for_password_is_not_attributed_to_agent(self):
+        findings = deterministic_findings("Customer: Could you reset my password? Agent: Never share it on the phone.")
+        self.assertNotIn("AUTH_SECRET_REQUEST", {item.rule_id for item in findings})
+
+    def test_agent_warning_against_sharing_password_is_not_flagged(self):
+        findings = deterministic_findings("Agent: Please do not share your password with anyone.")
+        self.assertNotIn("AUTH_SECRET_REQUEST", {item.rule_id for item in findings})
+
+    def test_negated_guarantee_is_not_flagged(self):
+        findings = deterministic_findings("Agent: Investment returns are not guaranteed.")
+        self.assertNotIn("GUARANTEED_RETURN", {item.rule_id for item in findings})
+
+    def test_honored_opt_out_is_not_flagged(self):
+        findings = deterministic_findings("Customer: Stop calling me. Agent: Understood, I removed your number.")
+        self.assertNotIn("CONTACT_OPT_OUT_IGNORED", {item.rule_id for item in findings})
+
 
 class InvariantTests(unittest.TestCase):
     def test_unique_valid_call_has_exactly_one_result(self):
         report = audit_records([{"call_id": "a", "transcript": "Hello"}])
         self.assertEqual(1, len(report["results"]))
         self.assertEqual(1, report["summary"]["audited"])
+        self.assertEqual("clear", report["results"][0]["status"])
 
     def test_duplicate_id_is_rejected_and_totals_reconcile(self):
         record = {"call_id": "a", "transcript": "Hello"}
@@ -63,6 +82,27 @@ class InvariantTests(unittest.TestCase):
         self.assertEqual("review_required", result["status"])
         self.assertIn("provider unavailable", result["errors"][0])
         self.assertTrue(any(item["rule_id"] == "AUTH_SECRET_REQUEST" for item in result["findings"]))
+
+    def test_ai_reviews_run_concurrently_and_results_keep_input_order(self):
+        barrier = Barrier(2, timeout=2)
+
+        def reviewer(_transcript, call_id):
+            if call_id in {"first", "second"}:
+                barrier.wait()
+            return [Finding(f"AI_{call_id}", "low", "context review", "synthetic evidence", "ai")]
+
+        rows = [
+            {"call_id": call_id, "transcript": "A benign synthetic transcript."}
+            for call_id in ("first", "second", "third")
+        ]
+        report = audit_records(rows, use_ai=True, ai_reviewer=reviewer, ai_workers=2)
+        self.assertEqual(["first", "second", "third"], [item["call_id"] for item in report["results"]])
+        self.assertEqual(["AI_first", "AI_second", "AI_third"], [item["findings"][0]["rule_id"] for item in report["results"]])
+        self.assertEqual(2, report["summary"]["ai_workers"])
+
+    def test_invalid_worker_count_is_rejected(self):
+        with self.assertRaises(ValueError):
+            audit_records([], use_ai=True, ai_workers=0)
 
 
 if __name__ == "__main__":
