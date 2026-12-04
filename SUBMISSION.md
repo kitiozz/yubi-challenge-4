@@ -2,8 +2,8 @@
 
 Candidate Name: [Full Name]  
 Institution & Roll Identifier: [College Name | Roll Number]  
-GitHub Repository Link: [URL]  
-Target Commit Hash: [7-to-40 character SHA]
+GitHub Repository Link: https://github.com/kitiozz/yubi-challenge-4  
+Target Commit Hash: 4f59a9616cfdeb3695b262a7df1af37c3dcb3aa3
 
 ## 1. Problem Definition
 
