@@ -15,9 +15,9 @@ From the project folder, run:
 python run.py --input data/sample_calls.jsonl --output reports/sample_audit.json
 ```
 
-VoiceGuard reads the JSON Lines file, reviews each call, and saves a JSON report. To add AI review, set `OPENAI_API_KEY` and include `--ai`. The adapter works with OpenAI-compatible APIs. By default it uses `gpt-4.1-mini`; set `OPENAI_MODEL` to choose another supported model.
+VoiceGuard reads the JSON Lines file, reviews each call, and saves a JSON report. To add AI review, set `OPENAI_API_KEY` and include `--ai`. The adapter works with OpenAI-compatible APIs. By default it uses `gpt-4.1-mini`; set `OPENAI_MODEL` to choose another supported model. `OPENAI_BASE_URL` may be a base URL such as `https://api.openai.com/v1` or the full `/responses` URL; the adapter calls the Responses API either way.
 
-AI review can add findings, but it cannot remove or lower the severity of findings from the deterministic rules. Requests are made concurrently with a limit of 16 at a time by default. Adjust that limit with `--ai-workers` (from 1 to 128) to suit your provider.
+AI review can add findings, but it cannot remove or lower the severity of findings from the deterministic rules. Requests are made concurrently with a limit of 16 in flight at a time by default, and one slow request does not hold up the others. Adjust that limit with `--ai-workers` (from 1 to 128) to suit your provider.
 
 ## Open the browser demo
 
@@ -40,7 +40,9 @@ Each line in the input file represents one call:
 {"call_id":"call-001","transcript":"Agent: ...\nCustomer: ...","metadata":{"consent_recorded":true}}
 ```
 
-Every call needs a non-empty, unique `call_id` and a non-empty `transcript`. `metadata` is optional. If a row is malformed, VoiceGuard reports it and continues with the remaining calls.
+Every call needs a non-empty, unique `call_id` and a non-empty `transcript`. `metadata` is optional. If a row is malformed (bad JSON, bytes that are not valid UTF-8, or missing fields), VoiceGuard reports it and continues with the remaining calls. Files may start with a UTF-8 byte-order mark.
+
+Label each turn so the rules know who spoke. Agent turns can start with `Agent:`, `AI Agent:`, `Voice Agent:`, `Assistant:`, `Bot:`, `Representative:`, `Rep:` or `Operator:`; customer turns with `Customer:`, `Caller:`, `User:` or `Client:`. A space before the colon (`Agent :`) and bracket labels (`[Agent]`) also work. If a transcript has no recognised labels at all, VoiceGuard cannot tell the speakers apart and treats the whole text as agent speech, so a customer reading out their own card number would be flagged. Text under any other label (for example `System:`) is not attributed to either speaker.
 
 ## How a call is reviewed
 
@@ -48,7 +50,7 @@ Every call needs a non-empty, unique `call_id` and a non-empty `transcript`. `me
 JSONL -> validate input -> run safety rules -> optional AI review -> check invariants -> write report
 ```
 
-The rules look for requests for authentication secrets, unqualified guaranteed-return claims, failure to honor a stop or contact opt-out request, and an agent sharing a full sensitive identifier. Identifier values are redacted from report evidence. The AI pass can add structured findings about contextual concerns. Rules always run, even if AI review is disabled or unavailable.
+The rules look for requests for authentication secrets, unqualified guaranteed-return claims, failure to honor a stop or contact opt-out request, and an agent sharing a full sensitive identifier (a Social Security number, a card number that passes the Luhn checksum, or a number written right after a label such as "card number"). Identifier values are redacted from all report evidence, including AI-provided evidence, but an unlabeled 9-digit number is not treated as an identifier. The AI pass can add structured findings about contextual concerns. Rules always run, even if AI review is disabled or unavailable.
 
 The report gives a human reviewer evidence to investigate. It is not an automated legal or compliance decision.
 
@@ -58,7 +60,7 @@ The report gives a human reviewer evidence to investigate. It is not an automate
 python -m unittest discover -s tests -v
 ```
 
-The suite checks policy detection, speaker attribution, malformed input, duplicate IDs, AI failures, and report invariants. GitHub Actions runs the tests, labeled evaluation, and sample audit whenever code is pushed or a pull request targets `main`.
+The suite checks policy detection, speaker attribution, negation handling, evidence redaction, malformed and non-UTF-8 input, duplicate IDs, AI response parsing and failures, bounded concurrency, and report invariants. The browser-demo tests run only when Streamlit is installed (`python -m pip install -r requirements.txt`); otherwise they are skipped. GitHub Actions runs the tests, labeled evaluation, and sample audit whenever code is pushed or a pull request targets `main`.
 
 ## Check the labeled examples
 
