@@ -19,6 +19,19 @@ VoiceGuard reads the JSON Lines file, reviews each call, and saves a JSON report
 
 AI review can add findings, but it cannot remove or lower the severity of findings from the deterministic rules. Requests are made concurrently with a limit of 16 at a time by default. Adjust that limit with `--ai-workers` (from 1 to 128) to suit your provider.
 
+## Open the browser demo
+
+Install the pinned web-demo dependency and start the app:
+
+```sh
+python -m pip install -r requirements.txt
+python -m streamlit run streamlit_app.py
+```
+
+The demo lets you check one transcript, load the synthetic examples, or audit a JSONL batch and download the report. It uses deterministic rules only; AI-provider calls are disabled in the hosted demo. Keep real customer transcripts and personal information out of public demos.
+
+To publish it with Streamlit Community Cloud, push the repo to GitHub, connect your GitHub account at [share.streamlit.io](https://share.streamlit.io), then create an app using branch `main` and entrypoint `streamlit_app.py`. Community Cloud reads the app from the repository and redeploys when the source is updated.
+
 ## What the input looks like
 
 Each line in the input file represents one call:

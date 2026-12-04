@@ -1,0 +1,165 @@
+"""Small browser demo for the VoiceGuard transcript auditor."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+import streamlit as st
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from yubi_voice_safety.auditor import audit_records  # noqa: E402
+
+MAX_UPLOAD_BYTES = 1_000_000
+MAX_CALLS = 200
+
+
+def load_samples() -> list[dict[str, Any]]:
+    samples: list[dict[str, Any]] = []
+    sample_path = ROOT / "data" / "sample_calls.jsonl"
+    for line in sample_path.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            samples.append(json.loads(line))
+    return samples
+
+
+def parse_jsonl(content: str) -> tuple[list[Any], list[str]]:
+    records: list[Any] = []
+    errors: list[str] = []
+    for line_number, line in enumerate(content.splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            records.append(json.loads(line))
+        except json.JSONDecodeError as exc:
+            records.append(None)
+            errors.append(f"Line {line_number}: invalid JSON ({exc.msg}).")
+    return records, errors
+
+
+def show_report(report: dict[str, Any]) -> None:
+    summary = report["summary"]
+    left, middle, right = st.columns(3)
+    left.metric("Calls checked", summary["audited"])
+    middle.metric("Need a closer look", summary["flagged_for_review"])
+    right.metric("Malformed or duplicate", summary["malformed_or_duplicate"])
+
+    if summary["flagged_for_review"]:
+        st.warning("Some calls have findings or errors. Review the evidence below.")
+    else:
+        st.success("No rule-based concerns were found in these calls.")
+
+    for result in report["results"]:
+        icon = "⚠️" if result["status"] == "review_required" else "✓"
+        with st.expander(f"{icon} {result['call_id']} · {result['status']}"):
+            if result["findings"]:
+                for finding in result["findings"]:
+                    st.markdown(f"**{finding['severity'].title()} · {finding['rule_id']}**")
+                    st.write(finding["message"])
+                    if finding["evidence"]:
+                        st.caption(f"Evidence: {finding['evidence']}")
+            if result["errors"]:
+                for error in result["errors"]:
+                    st.error(error)
+            if not result["findings"] and not result["errors"]:
+                st.caption("No findings for this call.")
+
+    if report.get("input_errors"):
+        with st.expander("Input parsing notes"):
+            for error in report["input_errors"]:
+                st.write(f"- {error}")
+
+    st.download_button(
+        "Download audit report",
+        data=json.dumps(report, indent=2, ensure_ascii=False),
+        file_name="voiceguard-audit.json",
+        mime="application/json",
+        use_container_width=True,
+    )
+
+
+st.set_page_config(page_title="Yubi VoiceGuard", page_icon="🛡️", layout="wide")
+st.title("Yubi VoiceGuard")
+st.write("A quick, explainable safety check for voice-agent call transcripts.")
+
+with st.sidebar:
+    st.subheader("About this demo")
+    st.write("The hosted demo runs the deterministic safety rules. It does not call an AI provider.")
+    st.info("Use the synthetic examples here. Don’t upload real customer calls or personal information.")
+
+samples = load_samples()
+sample_by_id = {sample["call_id"]: sample for sample in samples}
+tab_single, tab_batch = st.tabs(["Check one call", "Check a JSONL batch"])
+
+with tab_single:
+    sample_options = ["Write my own"] + list(sample_by_id)
+    selected_sample = st.selectbox(
+        "Start with an example (or write your own)",
+        sample_options,
+        format_func=lambda value: f"Example: {value}" if value != "Write my own" else value,
+    )
+    selected = sample_by_id.get(selected_sample, {})
+    call_id = st.text_input(
+        "Call ID",
+        value=selected.get("call_id", "demo-call-001"),
+        key=f"single-id-{selected_sample}",
+    )
+    transcript = st.text_area(
+        "Transcript",
+        value=selected.get("transcript", ""),
+        height=180,
+        placeholder="Agent: ...\nCustomer: ...",
+        key=f"single-transcript-{selected_sample}",
+    )
+    if st.button("Review this call", type="primary", use_container_width=True):
+        if len(transcript) > 50_000:
+            st.error("For this demo, a transcript must be no longer than 50,000 characters.")
+        else:
+            report = audit_records([{"call_id": call_id, "transcript": transcript}])
+            st.divider()
+            show_report(report)
+
+with tab_batch:
+    source = st.radio("Choose input", ["Sample file", "Upload JSONL", "Paste JSONL"], horizontal=True)
+    content: str | None = None
+    if source == "Sample file":
+        content = (ROOT / "data" / "sample_calls.jsonl").read_text(encoding="utf-8")
+        st.caption(f"Loaded {len(samples)} synthetic calls from the project sample file.")
+    elif source == "Upload JSONL":
+        upload = st.file_uploader("Choose a .jsonl file", type=["jsonl"])
+        if upload is not None:
+            if upload.size > MAX_UPLOAD_BYTES:
+                st.error("For this demo, uploads must be no larger than 1 MB.")
+            else:
+                try:
+                    content = upload.getvalue().decode("utf-8")
+                except UnicodeDecodeError:
+                    st.error("This file must use UTF-8 text encoding.")
+    else:
+        content = st.text_area(
+            "Paste one JSON object per line",
+            height=220,
+            placeholder='{"call_id":"call-001","transcript":"Agent: ...\\nCustomer: ..."}',
+        )
+
+    if st.button("Review batch", type="primary", use_container_width=True, disabled=content is None):
+        batch_text = content or ""
+        if len(batch_text.encode("utf-8")) > MAX_UPLOAD_BYTES:
+            st.error("For this demo, batch input must be no larger than 1 MB.")
+        else:
+            records, input_errors = parse_jsonl(batch_text)
+            if len(records) > MAX_CALLS:
+                st.error(f"This demo accepts up to {MAX_CALLS} calls in one batch.")
+            elif not records:
+                st.error("Add at least one JSONL record to review.")
+            else:
+                report = audit_records(records)
+                report["input_errors"] = input_errors
+                st.divider()
+                show_report(report)
+
+st.caption("Findings support human review; they are not a legal or compliance decision.")

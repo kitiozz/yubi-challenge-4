@@ -1,2 +1,2 @@
-# Core runtime uses Python standard library only.
-# The Python interpreter version is pinned in Dockerfile.
+# Streamlit is only needed for the browser demo; the CLI core remains standard-library only.
+streamlit==1.68.0
