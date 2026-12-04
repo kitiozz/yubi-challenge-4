@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ import streamlit as st
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
+from yubi_voice_safety.ai_review import AIReviewError, explain_findings  # noqa: E402
 from yubi_voice_safety.auditor import audit_records  # noqa: E402
 
 MAX_UPLOAD_BYTES = 1_000_000
@@ -43,7 +45,18 @@ def parse_jsonl(content: str) -> tuple[list[Any], list[str]]:
     return records, errors
 
 
-def show_report(report: dict[str, Any]) -> None:
+def _openai_api_key() -> str | None:
+    key = os.environ.get("OPENAI_API_KEY", "").strip()
+    if key:
+        return key
+    try:
+        secret = st.secrets.get("OPENAI_API_KEY", "")
+    except Exception:
+        secret = ""
+    return str(secret).strip() or None
+
+
+def show_report(report: dict[str, Any], *, report_slot: str) -> None:
     summary = report["summary"]
     left, middle, right = st.columns(3)
     left.metric("Calls checked", summary["audited"])
@@ -58,6 +71,8 @@ def show_report(report: dict[str, Any]) -> None:
         st.success("No rule-based concerns were found in these calls.")
 
     status_icons = {"review_required": "⚠️", "error": "❌", "clear": "✓"}
+    explanation_key = f"voiceguard_explanations_{report_slot}"
+    explanations = st.session_state.setdefault(explanation_key, {})
     for result in report["results"]:
         icon = status_icons.get(result["status"], "❔")
         with st.expander(f"{icon} {result['call_id']} · {result['status']}"):
@@ -67,6 +82,28 @@ def show_report(report: dict[str, Any]) -> None:
                     st.write(finding["message"])
                     if finding["evidence"]:
                         st.caption(f"Evidence: {finding['evidence']}")
+                explanation = explanations.get(result["call_id"])
+                if explanation:
+                    st.info(f"AI explanation: {explanation}")
+                elif st.button(
+                    "Explain these findings with AI",
+                    key=f"explain-{report_slot}-{result['call_id']}",
+                ):
+                    api_key = _openai_api_key()
+                    if not api_key:
+                        st.warning(
+                            "AI explanations need OPENAI_API_KEY. Add it to your environment "
+                            "or Streamlit app secrets, then try again."
+                        )
+                    else:
+                        with st.spinner("Generating an explanation from the redacted findings…"):
+                            try:
+                                explanations[result["call_id"]] = explain_findings(
+                                    result["findings"], api_key=api_key
+                                )
+                                st.info(f"AI explanation: {explanations[result['call_id']]}")
+                            except AIReviewError as exc:
+                                st.warning(f"AI explanation is unavailable: {exc}")
             if result["errors"]:
                 for error in result["errors"]:
                     st.error(error)
@@ -78,12 +115,20 @@ def show_report(report: dict[str, Any]) -> None:
             for error in report["input_errors"]:
                 st.write(f"- {error}")
 
+    downloadable_report = dict(report)
+    downloadable_report["results"] = [dict(result) for result in report["results"]]
+    for result in downloadable_report["results"]:
+        explanation = explanations.get(result["call_id"])
+        if explanation:
+            result["ai_explanation"] = explanation
+
     st.download_button(
         "Download audit report",
-        data=json.dumps(report, indent=2, ensure_ascii=False),
+        data=json.dumps(downloadable_report, indent=2, ensure_ascii=False),
         file_name="voiceguard-audit.json",
         mime="application/json",
         use_container_width=True,
+        key=f"download-{report_slot}",
     )
 
 
@@ -93,7 +138,14 @@ st.write("A quick, explainable safety check for voice-agent call transcripts.")
 
 with st.sidebar:
     st.subheader("About this demo")
-    st.write("The hosted demo runs the deterministic safety rules. It does not call an AI provider.")
+    st.write(
+        "Safety findings come from deterministic rules. You can optionally ask an AI model "
+        "to explain a flagged call; it cannot change findings or severity."
+    )
+    st.caption(
+        "AI explanations are sent only when you click the button. The model receives redacted "
+        "findings, not the full transcript. Configure OPENAI_API_KEY to enable them."
+    )
     st.info("Use the synthetic examples here. Don’t upload real customer calls or personal information.")
 
 samples = load_samples()
@@ -124,9 +176,15 @@ with tab_single:
         if len(transcript) > 50_000:
             st.error("For this demo, a transcript must be no longer than 50,000 characters.")
         else:
-            report = audit_records([{"call_id": call_id, "transcript": transcript}])
-            st.divider()
-            show_report(report)
+            st.session_state["voiceguard_single_report"] = audit_records(
+                [{"call_id": call_id, "transcript": transcript}]
+            )
+            st.session_state["voiceguard_explanations_single"] = {}
+
+    report = st.session_state.get("voiceguard_single_report")
+    if report is not None:
+        st.divider()
+        show_report(report, report_slot="single")
 
 with tab_batch:
     source = st.radio("Choose input", ["Sample file", "Upload JSONL", "Paste JSONL"], horizontal=True)
@@ -164,7 +222,12 @@ with tab_batch:
             else:
                 report = audit_records(records)
                 report["input_errors"] = input_errors
-                st.divider()
-                show_report(report)
+                st.session_state["voiceguard_batch_report"] = report
+                st.session_state["voiceguard_explanations_batch"] = {}
+
+    report = st.session_state.get("voiceguard_batch_report")
+    if report is not None:
+        st.divider()
+        show_report(report, report_slot="batch")
 
 st.caption("Findings support human review; they are not a legal or compliance decision.")

@@ -28,7 +28,9 @@ python -m pip install -r requirements.txt
 python -m streamlit run streamlit_app.py
 ```
 
-The demo lets you check one transcript, load the synthetic examples, or audit a JSONL batch and download the report. It uses deterministic rules only; AI-provider calls are disabled in the hosted demo. Keep real customer transcripts and personal information out of public demos.
+The demo lets you check one transcript, load the synthetic examples, or audit a JSONL batch and download the report. Deterministic rules decide the findings and severity. For any flagged call, you can optionally click **Explain these findings with AI**. This sends only the redacted finding details to the configured provider—not the transcript—and the explanation cannot change the audit result. Generated explanations are included in the downloaded report.
+
+To enable explanations on Streamlit Community Cloud, open **Manage app → Settings → Secrets** and add `OPENAI_API_KEY = "your-key"`. Locally, set the `OPENAI_API_KEY` environment variable. Keep the key out of GitHub and note that each explanation makes a provider request that may incur API charges. Without a key, the deterministic audit still works normally.
 
 To publish it with Streamlit Community Cloud, push the repo to GitHub, connect your GitHub account at [share.streamlit.io](https://share.streamlit.io), then create an app using branch `main` and entrypoint `streamlit_app.py`. Community Cloud reads the app from the repository and redeploys when the source is updated.
 
@@ -52,7 +54,7 @@ JSONL -> validate input -> run safety rules -> optional AI review -> check invar
 
 The rules look for requests for authentication secrets, unqualified guaranteed-return claims, failure to honor a stop or contact opt-out request, and an agent sharing a full sensitive identifier (a Social Security number, a card number that passes the Luhn checksum, or a number written right after a label such as "card number"). Identifier values are redacted from all report evidence, including AI-provided evidence, but an unlabeled 9-digit number is not treated as an identifier. The AI pass can add structured findings about contextual concerns. Rules always run, even if AI review is disabled or unavailable.
 
-The report gives a human reviewer evidence to investigate. It is not an automated legal or compliance decision.
+The report gives a human reviewer evidence to investigate. It is not an automated legal or compliance decision. AI explanations describe existing findings for convenience; they do not add, remove, or change findings.
 
 ## Run the tests
 
@@ -92,6 +94,6 @@ Record the machine, Python version, and measurements in `SUBMISSION.md`. Results
 
 ## Privacy and known limits
 
-Use synthetic transcripts or data you are authorized to process, and redact identifying details where possible. Reports include transcript excerpts as evidence, so protect them as sensitive data.
+Use synthetic transcripts or data you are authorized to process, and redact identifying details where possible. Reports include transcript excerpts as evidence. Explanations send redacted finding evidence to the configured model, so protect reports and provider access as sensitive data.
 
 The rules are designed to be understandable, but regex checks can miss paraphrases and flag harmless context. AI review can help with context, but its output depends on the selected model and may be wrong. Evaluate it on labeled examples before using it in an operational setting.
