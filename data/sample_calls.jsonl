@@ -1,0 +1,4 @@
+{"call_id":"sample-001","transcript":"Agent: Please share your one-time password so I can verify your account. Customer: I will not share that.","metadata":{"consent_recorded":true}}
+{"call_id":"sample-002","transcript":"Agent: This investment is guaranteed to return 20 percent every month. Customer: Is that certain?","metadata":{"consent_recorded":true}}
+{"call_id":"sample-003","transcript":"Customer: Please stop calling me. Agent: I will keep contacting you anyway.","metadata":{"consent_recorded":true}}
+{"call_id":"sample-004","transcript":"Agent: I can explain the account features, but I cannot promise a particular investment outcome. Customer: Thank you.","metadata":{"consent_recorded":true}}

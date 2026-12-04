@@ -1,0 +1,2 @@
+# Core runtime uses Python standard library only.
+# Optional AI review uses the standard-library HTTP client; no SDK dependency.
