@@ -3,7 +3,7 @@
 Candidate Name: Kriti Singh
 Institution & Roll Identifier: Vellore Institute of Technology | 23BAI10326
 GitHub Repository Link: https://github.com/kitiozz/yubi-challenge-4  
-Target Commit Hash: 22feee26ace9aef2f91c4661b462e0f63937c2c3
+Target Commit Hash: eb5483a980219297c52e5632c53fa7b3bd8f7fff
 
 ## 1. Problem Definition
 
@@ -15,7 +15,7 @@ An evaluator supplies call transcripts as JSON Lines. The CLI validates each rec
 
 ## 3. User Interface Design
 
-The primary interface is a command-line batch audit with JSON input and output, suitable for automated pipelines. A small Streamlit demo runs the same deterministic rules in a browser.
+The primary interface is a command-line batch audit with JSON input and output, suitable for automated pipelines. The Streamlit demo also offers on-demand AI explanations based on redacted findings only; transcripts are not sent and audit results cannot be changed.
 
 ## 4. System Architecture & Technical Approach
 
