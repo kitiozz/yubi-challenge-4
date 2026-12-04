@@ -43,6 +43,8 @@ python -m unittest discover -s tests -v
 
 The suite covers policy detection, speaker attribution, input errors, duplicate IDs, fail-closed AI errors, and report invariants.
 
+GitHub Actions runs the unit suite, labeled evaluation, and sample audit on pushes and pull requests targeting `main`. Workflow dependencies are pinned to reviewed action commit SHAs.
+
 ## Evaluate the deterministic rules
 
 Run the fixed, labeled regression corpus against deterministic rules with:

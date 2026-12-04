@@ -29,7 +29,7 @@ The pipeline separates schema validation, role-aware rule evaluation, optional m
 - Missing AI credentials or AI request errors do not silently mark a call safe.
 - Output totals reconcile accepted, rejected, and audited records.
 
-The test suite covers duplicate IDs, empty or malformed fields, policy triggers, speaker attribution, AI errors, bounded concurrency, stable output order, and aggregate invariants. A labeled regression corpus reports per-rule precision/recall/F1. Processing is per-call and can be sharded across independent workers; the prototype CLI is single-process.
+The test suite covers duplicate IDs, empty or malformed fields, policy triggers, speaker attribution, sensitive-data redaction, AI errors, bounded concurrency, stable output order, and aggregate invariants. GitHub Actions runs these tests, the labeled corpus, and the sample audit on pushes and pull requests to `main`. Processing is per-call and can be sharded across independent workers; the prototype CLI is single-process.
 
 ## 6. Empirical Benchmarks & Performance Metrics
 
