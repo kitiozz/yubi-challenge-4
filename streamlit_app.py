@@ -67,6 +67,19 @@ def _ai_credentials() -> tuple[str | None, str | None]:
     return None, None
 
 
+def _rule_based_explanation(findings: list[dict[str, str]]) -> str:
+    """Explain the recorded rule findings locally when the AI provider is unavailable."""
+    parts = []
+    for finding in findings[:3]:
+        rule_id = str(finding.get("rule_id", "safety rule"))[:80]
+        severity = str(finding.get("severity", "review"))[:20]
+        message = str(finding.get("message", "A safety concern was identified."))[:500]
+        evidence = str(finding.get("evidence", ""))[:300]
+        detail = f" Evidence: {evidence}" if evidence else ""
+        parts.append(f"{severity.title()} finding {rule_id}: {message}{detail}")
+    return " ".join(parts) + " Review the full call context and applicable policy before deciding what action to take."
+
+
 def show_report(report: dict[str, Any], *, report_slot: str) -> None:
     summary = report["summary"]
     left, middle, right = st.columns(3)
@@ -84,6 +97,8 @@ def show_report(report: dict[str, Any], *, report_slot: str) -> None:
     status_icons = {"review_required": "⚠️", "error": "❌", "clear": "✓"}
     explanation_key = f"voiceguard_explanations_{report_slot}"
     explanations = st.session_state.setdefault(explanation_key, {})
+    fallback_key = f"voiceguard_fallback_explanations_{report_slot}"
+    fallback_explanations = st.session_state.setdefault(fallback_key, {})
     for result in report["results"]:
         icon = status_icons.get(result["status"], "❔")
         with st.expander(f"{icon} {result['call_id']} · {result['status']}"):
@@ -96,16 +111,16 @@ def show_report(report: dict[str, Any], *, report_slot: str) -> None:
                 explanation = explanations.get(result["call_id"])
                 if explanation:
                     st.info(f"AI explanation: {explanation}")
+                elif result["call_id"] in fallback_explanations:
+                    st.info(f"Rule-based explanation (offline fallback): {fallback_explanations[result['call_id']]}")
                 elif st.button(
                     "Explain these findings with AI",
                     key=f"explain-{report_slot}-{result['call_id']}",
                 ):
                     provider, api_key = _ai_credentials()
                     if not provider or not api_key:
-                        st.warning(
-                            "AI explanations need GEMINI_API_KEY or OPENAI_API_KEY. Add one to your environment "
-                            "or Streamlit app secrets, then try again."
-                        )
+                        fallback_explanations[result["call_id"]] = _rule_based_explanation(result["findings"])
+                        st.info(f"Rule-based explanation (offline fallback): {fallback_explanations[result['call_id']]}")
                     else:
                         with st.spinner("Generating an explanation from the redacted findings…"):
                             try:
@@ -115,6 +130,11 @@ def show_report(report: dict[str, Any], *, report_slot: str) -> None:
                                 st.info(f"AI explanation: {explanations[result['call_id']]}")
                             except AIReviewError as exc:
                                 st.warning(f"AI explanation is unavailable: {exc}")
+                                fallback_explanations[result["call_id"]] = _rule_based_explanation(result["findings"])
+                                st.info(
+                                    "Rule-based explanation (offline fallback): "
+                                    f"{fallback_explanations[result['call_id']]}"
+                                )
             if result["errors"]:
                 for error in result["errors"]:
                     st.error(error)
@@ -132,6 +152,9 @@ def show_report(report: dict[str, Any], *, report_slot: str) -> None:
         explanation = explanations.get(result["call_id"])
         if explanation:
             result["ai_explanation"] = explanation
+        fallback = fallback_explanations.get(result["call_id"])
+        if fallback and not explanation:
+            result["rule_based_explanation"] = fallback
 
     st.download_button(
         "Download audit report",
