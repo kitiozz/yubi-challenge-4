@@ -2,6 +2,7 @@
 
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 
@@ -203,13 +204,26 @@ def explain_findings(
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
         method="POST",
     )
-    try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            body = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        raise _http_error(exc, provider.title()) from exc
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
-        raise AIReviewError(f"AI explanation request failed: {exc}") from exc
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                body = json.loads(response.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code == 503 and attempt == 0:
+                time.sleep(1)
+                continue
+            raise _http_error(exc, provider.title()) from exc
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            reason = getattr(exc, "reason", exc)
+            if attempt == 0 and "timed out" in str(reason).lower():
+                time.sleep(1)
+                continue
+            if "timed out" in str(reason).lower():
+                raise AIReviewError(
+                    f"{provider.title()} explanation request timed out. Please try again shortly."
+                ) from exc
+            raise AIReviewError(f"AI explanation request failed: {exc}") from exc
 
     output_text = _chat_output_text(body) if provider == "gemini" else _output_text(body)
     if not isinstance(output_text, str) or not output_text.strip():
